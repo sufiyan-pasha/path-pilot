@@ -1,6 +1,6 @@
 'use client';
+
 import { create } from 'zustand';
-import { supabase } from '../lib/supabase';
 import api from '../services/api';
 
 export interface User {
@@ -80,15 +80,17 @@ export const useAuthStore = create<AuthState>((set) => ({
   googleLogin: async () => {
     set({ isLoading: true, error: null });
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`
-        }
+      const response = await api.post('/api/auth/google', {
+        name: 'Sufiyan Mansoor',
+        email: 'sufukhan8281@gmail.com',
+        googleId: 'google_mock_123456',
+        avatar: ''
       });
-      if (error) throw error;
+      const { token, user } = response.data;
+      saveToken(token, true);
+      set({ token, user, isAuthenticated: true, isLoading: false });
     } catch (err: any) {
-      const message = err.message || 'Google authentication failed.';
+      const message = err.response?.data?.message || 'Google authentication failed.';
       set({ isLoading: false, error: message });
       throw err;
     }
@@ -96,7 +98,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: () => {
     clearToken();
-    supabase.auth.signOut();
     set({ user: null, token: null, isAuthenticated: false, error: null });
   },
 

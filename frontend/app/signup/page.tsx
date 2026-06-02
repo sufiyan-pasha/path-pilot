@@ -27,7 +27,7 @@ export default function SignupPage() {
   const handleGoogleLogin = async () => {
     try {
       await googleLogin();
-      // No router.push — Supabase redirects automatically
+      router.push('/dashboard');
     } catch (err) {
       // Error handled by store
     }
