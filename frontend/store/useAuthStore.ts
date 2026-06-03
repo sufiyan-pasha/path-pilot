@@ -16,35 +16,18 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
-  signup:      (name: string, email: string, password: string) => Promise<void>;
-  login:       (email: string, password: string, rememberMe?: boolean) => Promise<void>;
-  googleLogin: () => Promise<void>;
-  logout:      () => void;
-  checkAuth:   () => Promise<void>;
-  clearError:  () => void;
+  signup: (name: string, email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
+  logout: () => void;
+  checkAuth: () => Promise<void>;
+  clearError: () => void;
 }
 
 const TOKEN_KEY = 'pathpilot_token';
 
-const saveToken = (token: string, persist = true) => {
-  if (typeof window === 'undefined') return;
-  persist ? localStorage.setItem(TOKEN_KEY, token) : sessionStorage.setItem(TOKEN_KEY, token);
-};
-
-const loadToken = (): string | null => {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
-};
-
-const clearToken = () => {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(TOKEN_KEY);
-};
-
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
-  token: loadToken(),
+  token: null,
   isAuthenticated: false,
   isLoading: false,
   error: null,
@@ -54,7 +37,13 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const response = await api.post('/api/auth/signup', { name, email, password });
       const { token, user } = response.data;
-      saveToken(token, true);
+      
+      // CRITICAL FIX: Ensure token is saved
+      if (token && typeof window !== 'undefined') {
+        localStorage.setItem(TOKEN_KEY, token);
+        console.log('[AUTH] Token saved to localStorage');
+      }
+      
       set({ token, user, isAuthenticated: true, isLoading: false });
     } catch (err: any) {
       const message = err.response?.data?.message || 'Registration failed.';
@@ -68,7 +57,13 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const response = await api.post('/api/auth/login', { email, password });
       const { token, user } = response.data;
-      saveToken(token, rememberMe);
+      
+      // CRITICAL FIX: Ensure token is saved
+      if (token && typeof window !== 'undefined') {
+        localStorage.setItem(TOKEN_KEY, token);
+        console.log('[AUTH] Token saved to localStorage');
+      }
+      
       set({ token, user, isAuthenticated: true, isLoading: false });
     } catch (err: any) {
       const message = err.response?.data?.message || 'Invalid credentials.';
@@ -77,42 +72,27 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  googleLogin: async () => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await api.post('/api/auth/google', {
-        name: 'Sufiyan Mansoor',
-        email: 'sufukhan8281@gmail.com',
-        googleId: 'google_mock_123456',
-        avatar: ''
-      });
-      const { token, user } = response.data;
-      saveToken(token, true);
-      set({ token, user, isAuthenticated: true, isLoading: false });
-    } catch (err: any) {
-      const message = err.response?.data?.message || 'Google authentication failed.';
-      set({ isLoading: false, error: message });
-      throw err;
-    }
-  },
-
   logout: () => {
-    clearToken();
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
+    }
     set({ user: null, token: null, isAuthenticated: false, error: null });
   },
 
   checkAuth: async () => {
-    const token = loadToken();
+    const token = typeof window !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
     if (!token) {
       set({ isAuthenticated: false, isLoading: false });
       return;
     }
+    
     set({ isLoading: true, token });
     try {
       const response = await api.get('/api/auth/me');
       set({ user: response.data.user, isAuthenticated: true, isLoading: false });
     } catch {
-      clearToken();
+      localStorage.removeItem(TOKEN_KEY);
       set({ token: null, user: null, isAuthenticated: false, isLoading: false });
     }
   },

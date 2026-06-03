@@ -38,15 +38,25 @@ export default function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const handleSend = async (textToSend: string) => {
-    if (!textToSend.trim() || isLoadingChat) return;
-    setInput('');
-    try {
-      await sendChatMessage(textToSend);
-    } catch (err) {
-      console.error(err);
-    }
-  };
+const handleSend = async (textToSend: string) => {
+  console.log('[CHAT PAGE] handleSend called with:', textToSend);
+  
+  if (!textToSend.trim()) {
+    console.log('[CHAT PAGE] Empty message, ignoring');
+    return;
+  }
+  
+  // Clear input immediately
+  setInput('');
+  
+  try {
+    console.log('[CHAT PAGE] Calling sendChatMessage...');
+    await sendChatMessage(textToSend);
+    console.log('[CHAT PAGE] sendChatMessage completed');
+  } catch (err) {
+    console.error('[CHAT PAGE] Error:', err);
+  }
+};
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

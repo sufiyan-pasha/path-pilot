@@ -11,9 +11,15 @@ if (!apiKey) {
 
 export const genAI = new GoogleGenerativeAI(apiKey);
 
-export const getGeminiModel = (modelName = 'gemini-1.5-flash') => {
+/**
+ * Returns a Gemini model instance.
+ * NOTE: The @google/generative-ai SDK uses `model` (NOT `modelName`).
+ * Using `modelName` silently passes an unknown option and the SDK
+ * falls back to a default or throws — causing all AI calls to fail.
+ */
+export const getGeminiModel = (model = 'gemini-2.0-flash') => {
   return genAI.getGenerativeModel({
-    modelName,
+    model,                              // ✅ correct key for this SDK version
     generationConfig: {
       responseMimeType: 'application/json'
     }

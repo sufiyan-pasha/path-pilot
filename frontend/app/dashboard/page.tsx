@@ -1,5 +1,5 @@
 'use client';
-
+import { useAuthStore } from '@/store/useAuthStore';
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -17,11 +17,11 @@ import {
   HelpCircle,
   Zap
 } from 'lucide-react';
-import { useAuthStore } from '../../store/useAuthStore';
 import { useAppStore } from '../../store/useAppStore';
 
 export default function Dashboard() {
   const user = useAuthStore(state => state.user);
+  const logout = useAuthStore(state => state.logout);
   const {
     latestAnalysis,
     activeRoadmap,
@@ -95,6 +95,7 @@ export default function Dashboard() {
               <MessageSquare size={14} className="mr-1.5" />
               Talk to Career Mentor
             </Link>
+            
           </div>
         </div>
       </motion.div>

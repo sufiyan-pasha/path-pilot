@@ -13,7 +13,12 @@ export class ChatService {
    * Post message and fetch new AI response
    */
   static async sendMessage(message: string): Promise<any> {
-    const response = await api.post('/api/chat/send', { message });
-    return response.data;
-  }
+  console.log('Sending:', message);
+
+  const response = await api.post('/api/chat/send', { message });
+
+  console.log('Response:', response.data);
+
+  return response.data;
+}
 }

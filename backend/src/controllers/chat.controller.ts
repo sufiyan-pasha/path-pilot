@@ -28,8 +28,11 @@ export class ChatController {
   static async sendMessage(req: AuthRequest, res: Response): Promise<Response> {
     try {
       const userId = req.userId;
-      const { message } = req.body;
+const { message } = req.body;
 
+console.log('=== CHAT REQUEST RECEIVED ===');
+console.log('User ID:', userId);
+console.log('Message:', message);
       if (!userId) {
         return res.status(401).json({ message: 'User unauthorized.' });
       }

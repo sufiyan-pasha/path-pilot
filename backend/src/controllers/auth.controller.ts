@@ -5,29 +5,47 @@ import { AuthRequest } from '../middleware/auth.middleware';
 
 const generateToken = (userId: string): string => {
   const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error('JWT_SECRET is not set');
+  if (!secret) {
+    console.error('[TOKEN] ❌ JWT_SECRET is not set in environment');
+    throw new Error('JWT_SECRET is not configured');
+  }
+  console.log(`[TOKEN] ✅ Generating JWT for userId: ${userId}`);
   return jwt.sign({ userId }, secret, { expiresIn: '7d' });
 };
 
 export class AuthController {
-
   static async signup(req: Request, res: Response): Promise<Response> {
     try {
+      console.log('[SIGNUP] ── Request received ──');
       const { name, email, password } = req.body;
+      console.log(`[SIGNUP] name="${name}", email="${email}", password length=${password?.length}`);
 
       if (!name || !email || !password) {
+        console.warn('[SIGNUP] ❌ Missing required fields');
         return res.status(400).json({ message: 'Name, email, and password are required.' });
       }
 
-      const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
-      if (existingUser) {
-        return res.status(400).json({ message: 'A user with this email already exists.' });
+      if (password.length < 6) {
+        return res.status(400).json({ message: 'Password must be at least 6 characters.' });
       }
 
-      const user = new User({ name, email: email.toLowerCase().trim(), password });
+      const cleanEmail = email.toLowerCase().trim();
+      const cleanName = name.trim();
+      console.log(`[SIGNUP] Checking for existing user: "${cleanEmail}"`);
+
+      const existingUser = await User.findOne({ email: cleanEmail });
+      if (existingUser) {
+        console.warn(`[SIGNUP] ❌ User already exists: "${cleanEmail}"`);
+        return res.status(400).json({ message: 'An account with this email already exists.' });
+      }
+
+      console.log(`[SIGNUP] Creating new user in MongoDB...`);
+      const user = new User({ name: cleanName, email: cleanEmail, password });
       await user.save();
+      console.log(`[SIGNUP] ✅ User saved to MongoDB with _id: ${user._id}`);
 
       const token = generateToken(user._id.toString());
+      console.log(`[SIGNUP] ✅ Token generated. Returning 201.`);
 
       return res.status(201).json({
         token,
@@ -35,41 +53,50 @@ export class AuthController {
           id: user._id,
           name: user.name,
           email: user.email,
-          avatar: user.avatar
+          avatar: user.avatar || ''
         }
       });
     } catch (error: any) {
-      console.error('[SIGNUP ERROR]:', error);
+      console.error('[SIGNUP] ❌ Exception:', error.message, error.code);
       if (error.code === 11000) {
-        return res.status(400).json({ message: 'A user with this email already exists.' });
+        console.warn('[SIGNUP] Duplicate key (11000) — email already exists');
+        return res.status(400).json({ message: 'An account with this email already exists.' });
       }
-      return res.status(500).json({ message: error.message || 'Internal server error during signup.' });
+      return res.status(500).json({ message: error.message || 'Registration failed. Please try again.' });
     }
   }
 
   static async login(req: Request, res: Response): Promise<Response> {
     try {
+      console.log('[LOGIN] ── Request received ──');
       const { email, password } = req.body;
+      console.log(`[LOGIN] email="${email}", password length=${password?.length}`);
 
       if (!email || !password) {
+        console.warn('[LOGIN] ❌ Missing email or password');
         return res.status(400).json({ message: 'Email and password are required.' });
       }
 
-      const user = await User.findOne({ email: email.toLowerCase().trim() });
+      const cleanEmail = email.toLowerCase().trim();
+      console.log(`[LOGIN] Looking up user in MongoDB: "${cleanEmail}"`);
+
+      const user = await User.findOne({ email: cleanEmail });
       if (!user) {
+        console.warn(`[LOGIN] ❌ No user found for email: "${cleanEmail}"`);
         return res.status(401).json({ message: 'Invalid email or password.' });
       }
+      console.log(`[LOGIN] ✅ User found: _id=${user._id}`);
 
-      if (!user.password) {
-        return res.status(401).json({ message: 'This account uses Google sign-in. Please use the Google button.' });
-      }
-
+      console.log(`[LOGIN] Comparing password with bcrypt hash...`);
       const isMatch = await user.comparePassword(password);
       if (!isMatch) {
+        console.warn(`[LOGIN] ❌ Password mismatch for: "${cleanEmail}"`);
         return res.status(401).json({ message: 'Invalid email or password.' });
       }
+      console.log(`[LOGIN] ✅ Password verified`);
 
       const token = generateToken(user._id.toString());
+      console.log(`[LOGIN] ✅ Token generated. Returning 200.`);
 
       return res.status(200).json({
         token,
@@ -77,76 +104,42 @@ export class AuthController {
           id: user._id,
           name: user.name,
           email: user.email,
-          avatar: user.avatar
+          avatar: user.avatar || ''
         }
       });
     } catch (error: any) {
-      console.error('[LOGIN ERROR]:', error);
-      return res.status(500).json({ message: error.message || 'Internal server error during login.' });
-    }
-  }
-
-  static async googleLogin(req: Request, res: Response): Promise<Response> {
-    try {
-      const { name, email, googleId, avatar } = req.body;
-
-      if (!email || !googleId) {
-        return res.status(400).json({ message: 'Google authentication details are incomplete.' });
-      }
-
-      let user = await User.findOne({ email: email.toLowerCase().trim() });
-
-      if (!user) {
-        user = new User({
-          name: name || email.split('@')[0],
-          email: email.toLowerCase().trim(),
-          googleId,
-          avatar: avatar || ''
-        });
-        await user.save();
-      } else {
-        if (!user.googleId) {
-          user.googleId = googleId;
-          if (avatar) user.avatar = avatar;
-          await user.save();
-        }
-      }
-
-      const token = generateToken(user._id.toString());
-
-      return res.status(200).json({
-        token,
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          avatar: user.avatar
-        }
-      });
-    } catch (error: any) {
-      console.error('[GOOGLE LOGIN ERROR]:', error);
-      if (error.code === 11000) {
-        return res.status(400).json({ message: 'A user with this email already exists.' });
-      }
-      return res.status(500).json({ message: error.message || 'Google authentication failed.' });
+      console.error('[LOGIN] ❌ Exception:', error.message);
+      return res.status(500).json({ message: error.message || 'Login failed. Please try again.' });
     }
   }
 
   static async getCurrentUser(req: AuthRequest, res: Response): Promise<Response> {
     try {
+      console.log(`[ME] Request for userId: ${req.userId}`);
+
       if (!req.userId) {
+        console.warn('[ME] ❌ No userId on request');
         return res.status(401).json({ message: 'Not authorized.' });
       }
 
       const user = await User.findById(req.userId).select('-password');
       if (!user) {
+        console.warn(`[ME] ❌ userId ${req.userId} not found in DB`);
         return res.status(404).json({ message: 'User not found.' });
       }
 
-      return res.status(200).json({ user });
+      console.log(`[ME] ✅ Returning user: ${user.email}`);
+      return res.status(200).json({
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          avatar: user.avatar || ''
+        }
+      });
     } catch (error: any) {
-      console.error('[GET USER ERROR]:', error);
-      return res.status(500).json({ message: 'Failed to fetch current user session.' });
+      console.error('[ME] ❌ Exception:', error.message);
+      return res.status(500).json({ message: 'Failed to fetch user session.' });
     }
   }
 }

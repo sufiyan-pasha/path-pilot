@@ -2,30 +2,32 @@ import { getGeminiModel, genAI } from '../config/gemini';
 
 export class GeminiService {
   /**
-   * Generates a structured JSON response from Gemini
+   * Generates a structured JSON response from Gemini.
    */
   static async generateJSONResponse(systemPrompt: string, userPrompt: string): Promise<any> {
     try {
-      const model = getGeminiModel('gemini-1.5-flash');
-      
+      const model = getGeminiModel('gemini-2.0-flash');
+
       const contents = [
         { role: 'user', parts: [{ text: `${systemPrompt}\n\nUser Data/Context:\n${userPrompt}` }] }
       ];
 
-      const result = await model.generateContent({
-        contents,
-      });
+      const result = await model.generateContent({ contents });
 
-      const responseText = result.response.text();
+      let responseText = result.response.text();
+      responseText = responseText.replace(/```json\n?/gi, '').replace(/```\n?/gi, '').trim();
+
       return JSON.parse(responseText);
     } catch (error) {
       console.error('[GEMINI SERVICE ERROR - JSON]:', error);
-      throw new Error(`Failed to generate structured data from Gemini: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `Failed to generate structured data from Gemini: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 
   /**
-   * Generates chat responses with conversation context
+   * Generates chat responses with conversation context.
    */
   static async generateChatResponse(
     systemPrompt: string,
@@ -33,26 +35,40 @@ export class GeminiService {
     newMessage: string
   ): Promise<string> {
     try {
-      // For chat, we use the standard model without forcing responseMimeType: "application/json"
-      const model = genAI.getGenerativeModel({ modelName: 'gemini-1.5-flash' });
-      
-      // Convert saved DB history to Gemini's expected format
+      // ✅ CORRECT FORMAT for systemInstruction
+      const model = genAI.getGenerativeModel({
+        model: "gemini-2.0-flash",
+        systemInstruction: {
+          role: "system",
+          parts: [{ text: systemPrompt }]
+        }
+      });
+
+      // Format chat history for Gemini (convert 'user'/'model' to correct roles)
       const formattedHistory = chatHistory.map(msg => ({
         role: msg.role === 'model' ? 'model' : 'user',
         parts: [{ text: msg.content }]
       }));
 
-      // Initialize chat
+      // Start chat with history
       const chat = model.startChat({
         history: formattedHistory,
-        systemInstruction: systemPrompt,
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 2048,
+          topP: 0.95,
+          topK: 40,
+        }
       });
 
+      // Send new message and get response
       const result = await chat.sendMessage(newMessage);
-      return result.response.text();
+      const response = result.response.text();
+      
+      return response;
     } catch (error) {
-      console.error('[GEMINI SERVICE ERROR - CHAT]:', error);
-      throw new Error(`Failed to generate chat response: ${error instanceof Error ? error.message : String(error)}`);
+      console.error('[GEMINI CHAT ERROR]:', error);
+      throw error;
     }
   }
 }
